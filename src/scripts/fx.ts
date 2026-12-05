@@ -1577,15 +1577,15 @@ function initReveal() {
 function initPile() {
   const sec = document.querySelector<HTMLElement>('[data-deck]');
   const pin = sec?.querySelector<HTMLElement>('[data-deck-pin]') ?? null;
-  const cards = sec ? [...sec.querySelectorAll<HTMLElement>('[data-deck-card]')] : [];
-  const artSources = sec ? [...sec.querySelectorAll<HTMLSourceElement>('[data-deck-source]')] : [];
+  let cards = sec ? [...sec.querySelectorAll<HTMLElement>('[data-deck-card]')] : [];
+  let artSources = sec ? [...sec.querySelectorAll<HTMLSourceElement>('[data-deck-source]')] : [];
   const band = document.querySelector<HTMLElement>('.band-deep');
   if (!sec || !pin || !cards.length) return;
   const engaged = () => !reduced && !coarse && !matchMedia('(max-width: 860px)').matches;
   let active = false;
 
   const PARK = 0.85;
-  const N = cards.length;
+  let N = cards.length;
   let ZOOM = 1;
   let STEP = 0,
     DIST = 0;
@@ -1668,6 +1668,20 @@ function initPile() {
   engage();
   addEventListener('resize', engage);
   document.addEventListener('x:motion-preference', engage);
+  document.addEventListener('x:deck-updated', () => {
+    cards = [...sec.querySelectorAll<HTMLElement>('[data-deck-card]')];
+    artSources = [...sec.querySelectorAll<HTMLSourceElement>('[data-deck-source]')];
+    N = cards.length;
+    if (!N) return;
+    for (const source of artSources) source.media = active ? 'all' : 'not all';
+    if (active) {
+      for (const img of sec.querySelectorAll<HTMLImageElement>('img')) img.loading = 'eager';
+      measure();
+      apply();
+    } else {
+      for (const c of cards) c.style.transform = '';
+    }
+  });
   addEventListener(
     'scroll',
     () => {

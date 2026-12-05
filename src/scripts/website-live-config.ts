@@ -201,34 +201,90 @@ function applyStats(stats: NonNullable<WebsitePublicPayload['data']>['stats']) {
   }
 }
 
+function pickFallbackTemplate(
+  sku: NonNullable<NonNullable<WebsitePublicPayload['data']>['skus']>[number],
+  templates: HTMLElement[],
+  idx: number,
+): HTMLElement {
+  const key = `${sku.skuId || ''} ${sku.name || ''}`.toLowerCase();
+  const findBy = (patterns: string[]) =>
+    templates.find((card) => {
+      const title = (card.querySelector('h3')?.textContent || '').toLowerCase();
+      return patterns.some((p) => title.includes(p));
+    });
+
+  if (key.includes('cloud') || key.includes('share')) {
+    const hit = findBy(['cloud', 'share']);
+    if (hit) return hit;
+  }
+  if (key.includes('rack') || key.includes('p100') || key.includes('p1') || key.includes('p2')) {
+    const hit = findBy(['rack']);
+    if (hit) return hit;
+  }
+  if (key.includes('s300') || key.includes('pro')) {
+    const hit = findBy(['pro']);
+    if (hit) return hit;
+  }
+  if (key.includes('s100') || key.includes('s1')) {
+    const hit = findBy(['s1']);
+    if (hit) return hit;
+  }
+  return templates[idx % templates.length] || templates[0];
+}
+
 function applySkus(skus: NonNullable<WebsitePublicPayload['data']>['skus'], locale: string) {
   if (!Array.isArray(skus) || skus.length === 0) return;
-  const byName = new Map<string, (typeof skus)[number]>();
-  for (const sku of skus) {
-    if (sku.name) byName.set(sku.name.trim().toLowerCase(), sku);
-    if (sku.skuId) byName.set(sku.skuId.trim().toLowerCase(), sku);
-  }
+  const stage = document.querySelector<HTMLElement>('#devices .stage');
+  if (!stage) return;
 
-  document.querySelectorAll<HTMLElement>('#devices .card').forEach((card) => {
+  const existingCards = Array.from(stage.querySelectorAll<HTMLElement>('[data-deck-card]'));
+  if (existingCards.length < 2) return;
+
+  // 固定保留第 1 张免费 Phone 卡片，后面的硬件/算力卡片完全按 PC 管理端 E1 已上架列表动态渲染
+  const phoneCard = existingCards[0];
+  const templates = existingCards.slice(1).map((c) => c.cloneNode(true) as HTMLElement);
+
+  const nextCards: HTMLElement[] = [phoneCard];
+  phoneCard.style.setProperty('--i', '0');
+
+  skus.forEach((sku, idx) => {
+    const card = pickFallbackTemplate(sku, templates, idx).cloneNode(true) as HTMLElement;
+    card.classList.remove('coming');
+    card.style.setProperty('--i', String(idx + 1));
+    card.style.transform = '';
+    card.dataset.skuId = sku.skuId || '';
+
+    card.querySelectorAll('.chip').forEach((chip) => chip.remove());
+
+    const serialEl = card.querySelector<HTMLElement>('.serial');
+    if (serialEl) serialEl.textContent = `NX-${String(idx + 2).padStart(2, '0')}`;
+
     const h3 = card.querySelector<HTMLElement>('h3');
-    const cardName = h3?.textContent?.trim().toLowerCase() || '';
-    if (!cardName) return;
-    const match = byName.get(cardName);
-    if (!match) return;
+    if (h3 && sku.name) h3.textContent = sku.name;
 
-    if (typeof match.priceUsd === 'number' && match.priceUsd > 0) {
+    if (typeof sku.priceUsd === 'number' && sku.priceUsd > 0) {
       const priceEl = card.querySelector<HTMLElement>('.price');
-      if (priceEl) priceEl.textContent = `$${match.priceUsd.toLocaleString('en-US')}`;
+      if (priceEl) {
+        const formatted = Number.isInteger(sku.priceUsd)
+          ? sku.priceUsd.toLocaleString('en-US')
+          : sku.priceUsd.toLocaleString('en-US', { maximumFractionDigits: 2 });
+        priceEl.textContent = `$${formatted}`;
+      }
     }
 
-    if (match.multiplierDisplay) {
-      const multEl = card.querySelector<HTMLElement>('.mult b');
-      if (multEl) multEl.textContent = match.multiplierDisplay;
+    const multEl = card.querySelector<HTMLElement>('.mult b');
+    if (multEl) {
+      if (sku.multiplierDisplay && sku.multiplierDisplay.trim()) {
+        multEl.textContent = sku.multiplierDisplay.trim();
+      } else if (typeof sku.priceUsd === 'number' && sku.priceUsd > 0) {
+        multEl.textContent = `${Math.max(1, Math.round(sku.priceUsd / 5))}×`;
+      }
     }
 
-    const locData = match.i18n?.[locale] ?? match.i18n?.en;
-    const enData = match.i18n?.en;
-    const tagline = locData?.tagline || enData?.tagline;
+    // 官网专属简介与图片（9 语独立，完全与 App 端图片分离）
+    const locData = sku.i18n?.[locale] ?? sku.i18n?.en;
+    const enData = sku.i18n?.en;
+    const tagline = (locData?.tagline || enData?.tagline || '').trim();
     if (tagline) {
       const cols = card.querySelectorAll<HTMLElement>('.body .col');
       if (cols[1]) cols[1].textContent = tagline;
@@ -239,12 +295,17 @@ function applySkus(skus: NonNullable<WebsitePublicPayload['data']>['skus'], loca
       const img = card.querySelector<HTMLImageElement>('.media img');
       if (img) img.src = stdImg;
     }
-    const wideImg = resolveMediaUrl(locData?.wideImageUrl || enData?.wideImageUrl);
+    const wideImg = resolveMediaUrl(locData?.wideImageUrl || enData?.wideImageUrl || stdImg);
     if (wideImg) {
       const source = card.querySelector<HTMLSourceElement>('.media source');
       if (source) source.srcset = wideImg;
     }
+
+    nextCards.push(card);
   });
+
+  stage.replaceChildren(...nextCards);
+  document.dispatchEvent(new CustomEvent('x:deck-updated'));
 }
 
 function applyBrandHistory(
