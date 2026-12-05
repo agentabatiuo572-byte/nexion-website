@@ -1,0 +1,166 @@
+---
+/* 方案 A：品牌发展历程板块 — 位于 #trust 信任与合规板块正上方。
+   100% 复用官网原版 .x-tile 磨砂玻璃与 --x-* token（禁用视口单位与字身单位，确保通过 canvas-hazard 与 render-fit 门禁）。
+   运行时由 src/scripts/website-live-config.ts 从 PC 管理端 I8 公开接口动态刷新，静态内容作首屏兜底。 */
+import { type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+
+interface Milestone {
+  date: string;
+  title: string;
+  desc: string;
+}
+
+interface HistoryCopy {
+  eyebrow: string;
+  title: string;
+  body: string;
+  milestones: Milestone[];
+}
+
+const DEFAULTS: Record<string, HistoryCopy> = {
+  en: {
+    eyebrow: 'OUR JOURNEY',
+    title: 'From 2024 incubation to U.S. FinCEN MSB registered entity.',
+    body: 'Founded in 2024, UVEL began as an incubated distributed AI compute platform. Over two years of continuous product development and operational maturity, the team incorporated UVEL AI LTD in New York on October 8, 2026 and completed U.S. Treasury FinCEN MSB registration to meet global enterprise governance and Apple/Google developer compliance standards.',
+    milestones: [
+      { date: '2024.06.08', title: 'Service Launch', desc: 'Incubated by the founding team and officially launched initial platform services.' },
+      { date: '2024.09', title: 'Steady Operations', desc: 'Entered normalized operations, refining product architecture and building a global user base.' },
+      { date: '2026.10.08', title: 'Corporate Entity & MSB', desc: 'Incorporated UVEL AI LTD in New York and completed U.S. FinCEN MSB registration.' },
+    ],
+  },
+  vi: {
+    eyebrow: 'HÀNH TRÌNH PHÁT TRIỂN',
+    title: 'Từ ươm tạo năm 2024 đến pháp nhân đăng ký FinCEN MSB Hoa Kỳ.',
+    body: 'Thành lập năm 2024, UVEL phát triển nền tảng điện toán AI phân tán từ giai đoạn ươm tạo đến vận hành ổn định. Ngày 08/10/2026, đội ngũ hoàn tất đăng ký công ty UVEL AI LTD tại New York và đạt chứng nhận MSB của Bộ Tài chính Hoa Kỳ (FinCEN).',
+    milestones: [
+      { date: '2024.06.08', title: 'Khởi chạy dịch vụ', desc: 'Đội ngũ sáng lập ươm tạo và chính thức triển khai dịch vụ nền tảng.' },
+      { date: '2024.09', title: 'Vận hành ổn định', desc: 'Bước vào vận hành thường xuyên, mở rộng hạ tầng và cộng đồng người dùng.' },
+      { date: '2026.10.08', title: 'Pháp nhân & MSB', desc: 'Đăng ký pháp nhân UVEL AI LTD và hoàn tất chứng nhận FinCEN MSB Hoa Kỳ.' },
+    ],
+  },
+  zh: {
+    eyebrow: '品牌发展历程',
+    title: '始于 2024 年孵化，2026 年完成主体注册并获美国 MSB 认证。',
+    body: 'UVEL 成立于 2024 年，是一家专注于分布式 AI 算力与移动应用生态的创新型平台。平台最早由创始团队以项目形式孵化，自 2024 年 6 月 8 日起正式开展服务，并于同年 9 月步入常态化运营。于 2026 年 10 月 8 日正式完成公司落地注册，并通过美国财政部 MSB 认证，确立了独立的企业法律主体。',
+    milestones: [
+      { date: '2024.06.08', title: '项目孵化启动', desc: '由创始团队以项目形式孵化，正式对外开展核心平台服务。' },
+      { date: '2024.09', title: '步入常态化运营', desc: '持续完善服务体系与运营流程，积累扎实用户基础与实战经验。' },
+      { date: '2026.10.08', title: '公司注册与 MSB 认证', desc: '正式完成 UVEL AI LTD 落地注册，并通过美国财政部 FinCEN MSB 认证。' },
+    ],
+  },
+};
+
+const copy = DEFAULTS[locale] ?? DEFAULTS.en;
+---
+
+<section class="history-sec" id="history">
+  <div class="head">
+    <p class="lab x-mono-lg" data-history-eyebrow>{copy.eyebrow}</p>
+    <h2 class="x-display" data-history-title>{copy.title}</h2>
+  </div>
+  <div class="card x-tile">
+    <p class="summary x-copy" data-history-body>{copy.body}</p>
+    <div class="steps" data-history-steps>
+      {copy.milestones.map((m) => (
+        <article class="step">
+          <span class="date x-mono">{m.date}</span>
+          <h3 class="stitle">{m.title}</h3>
+          <p class="sdesc x-copy">{m.desc}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .history-sec {
+    position: relative;
+    z-index: 1;
+    padding: 0 var(--x-pad);
+    margin-bottom: calc(88 * var(--uc));
+  }
+  .head {
+    margin-bottom: calc(36 * var(--uc));
+  }
+  .lab {
+    color: var(--x-accent);
+    margin: 0 0 calc(10 * var(--uc));
+  }
+  .head h2 {
+    margin: 0;
+    color: var(--x-ink);
+    max-width: calc(960 * var(--uc));
+  }
+  .card {
+    padding: calc(32 * var(--uc));
+    display: flex;
+    flex-direction: column;
+    gap: calc(28 * var(--uc));
+  }
+  .summary {
+    margin: 0;
+    color: var(--x-ink-cap);
+    max-width: calc(980 * var(--uc));
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: calc(24 * var(--uc));
+    padding-top: calc(24 * var(--uc));
+    border-top: 1px solid var(--x-line-soft);
+    align-content: start;
+  }
+  .step {
+    display: flex;
+    flex-direction: column;
+    gap: calc(8 * var(--uc));
+    align-content: start;
+  }
+  .date {
+    color: var(--x-accent);
+    font-size: calc(13 * var(--uc));
+    line-height: 1.4;
+  }
+  .stitle {
+    margin: 0;
+    color: var(--x-ink);
+    font-size: calc(18 * var(--uc));
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .sdesc {
+    margin: 0;
+    color: var(--x-ink-dim);
+    font-size: calc(14 * var(--uc));
+    line-height: 1.6;
+  }
+
+  @media (max-width: 860px) {
+    .history-sec {
+      margin-bottom: 56px;
+    }
+    .card {
+      padding: 20px;
+      gap: 20px;
+    }
+    .steps {
+      grid-template-columns: 1fr;
+      gap: 18px;
+      padding-top: 18px;
+    }
+    .date {
+      font-size: 13px;
+    }
+    .stitle {
+      font-size: 17px;
+    }
+    .sdesc {
+      font-size: 14px;
+    }
+  }
+</style>

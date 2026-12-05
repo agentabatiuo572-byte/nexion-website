@@ -7,6 +7,7 @@ import MissionSection from './MissionSection.astro';
 import DevicesSection from './DevicesSection.astro';
 import HowSection from './HowSection.astro';
 import PathSection from './PathSection.astro';
+import BrandHistorySection from './BrandHistorySection.astro';
 import TrustSection from './TrustSection.astro';
 import UvtTeaser from './uvt/UvtTeaser.astro';
 import LearnTeaser from './learn/LearnTeaser.astro';
@@ -26,6 +27,7 @@ const { locale } = Astro.props;
   <div class="band-deep">
     <HowSection locale={locale} />
     <PathSection locale={locale} />
+    <BrandHistorySection locale={locale} />
     <TrustSection locale={locale} />
     <UvtTeaser locale={locale} />
     <LearnTeaser locale={locale} />
