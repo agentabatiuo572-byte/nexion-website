@@ -352,6 +352,12 @@ function applyEmail(email: string | undefined) {
 }
 
 async function hydrateLiveWebsiteConfig() {
+  const isEphemeralTestOrigin =
+    (location.hostname === '127.0.0.1' || location.hostname === 'localhost') &&
+    !['4173', '4321', '4399'].includes(location.port) &&
+    !import.meta.env.PUBLIC_WEBSITE_CONFIG_URL;
+  if (isEphemeralTestOrigin) return;
+
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 5000);
