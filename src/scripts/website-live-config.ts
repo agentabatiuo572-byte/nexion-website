@@ -169,8 +169,18 @@ function applyStats(stats: NonNullable<WebsitePublicPayload['data']>['stats']) {
     if (!el) continue;
     if (decimals === -1) {
       const text = String(raw).trim();
-      el.dataset.target = text;
-      el.textContent = text;
+      const m = text.match(/^(\d+(?:\.\d+)?)(.*)$/);
+      if (m) {
+        const numVal = Number(m[1]);
+        const suf = m[2] || '';
+        el.dataset.target = String(numVal);
+        el.dataset.suffix = suf;
+        el.textContent = numVal.toLocaleString(tag) + suf;
+      } else {
+        delete el.dataset.target;
+        el.dataset.suffix = '';
+        el.textContent = text;
+      }
       continue;
     }
     const num = Number(raw);
