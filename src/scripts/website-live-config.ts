@@ -208,22 +208,19 @@ function pickFallbackTemplate(
   idx: number,
 ): HTMLElement {
   const key = `${sku.skuId || ''} ${sku.name || ''}`.toLowerCase();
-  const findBy = (patterns: string[]) =>
-    templates.find((card) => {
-      const title = (card.querySelector('h3')?.textContent || '').toLowerCase();
-      return patterns.some((p) => title.includes(p));
-    });
+  const findBy = (ids: string[]) =>
+    templates.find((card) => ids.includes(card.dataset.websiteSku ?? ''));
 
   if (key.includes('cloud') || key.includes('share')) {
-    const hit = findBy(['cloud', 'share']);
+    const hit = findBy(['cloud-share']);
     if (hit) return hit;
   }
   if (key.includes('rack') || key.includes('p100') || key.includes('p1') || key.includes('p2')) {
-    const hit = findBy(['rack']);
+    const hit = findBy(['rack-p1', 'rack-p2']);
     if (hit) return hit;
   }
   if (key.includes('s300') || key.includes('pro')) {
-    const hit = findBy(['pro']);
+    const hit = findBy(['pro', 'pro-v2']);
     if (hit) return hit;
   }
   if (key.includes('s100') || key.includes('s1')) {
@@ -239,11 +236,9 @@ function applySkus(skus: NonNullable<WebsitePublicPayload['data']>['skus'], loca
   if (!stage) return;
 
   const existingCards = Array.from(stage.querySelectorAll<HTMLElement>('[data-deck-card]'));
-  if (existingCards.length < 2) return;
-
-  // 固定保留第 1 张免费 Phone 卡片，后面的硬件/算力卡片完全按 PC 管理端 E1 已上架列表动态渲染
-  const phoneCard = existingCards[0];
-  const templates = existingCards.slice(1).map((c) => c.cloneNode(true) as HTMLElement);
+  const phoneCard = existingCards.find((card) => card.dataset.websiteSku === 'phone');
+  const templates = existingCards.filter((card) => card.dataset.websiteSku !== 'phone');
+  if (!phoneCard || !templates.length) return;
 
   const nextCards: HTMLElement[] = [phoneCard];
   phoneCard.style.setProperty('--i', '0');

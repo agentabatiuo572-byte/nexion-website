@@ -8,7 +8,7 @@
    桌面编舞卡图 eager 由 fx 负责;数字格式随语言(B8)。
    🔴 卡上无任何收益金额,只展示价格与算力倍数(事实性)。 */
 import { useT, type Locale } from '../i18n';
-import { SKUS, fmtPrice, fmtMultiplier } from '../lib/skus';
+import { SKUS, fmtPrice, fmtMultiplier, type WebSku } from '../lib/skus';
 import { contour } from '../lib/contour';
 import { PRODUCT_IMAGES, PRODUCT_WIDE_IMAGES } from '../lib/product-images';
 
@@ -17,6 +17,15 @@ interface Props {
 }
 const { locale } = Astro.props;
 const t = useT(locale);
+const phone: WebSku = {
+  id: 'phone',
+  name: SKUS.find((sku) => sku.id === 'phone')?.name ?? 'Phone',
+  priceUSD: 0,
+  multiplier: 1,
+  status: 'active',
+  free: true,
+};
+const cards = [phone, ...SKUS.filter((sku) => sku.id !== phone.id)];
 
 /* Crop the existing banners to fill the media area while retaining each complete device. */
 const shareArt = contour(77, 12, 640, 400);
@@ -36,8 +45,8 @@ const shareArt = contour(77, 12, 640, 400);
 
     <div class="stage">
       {
-        SKUS.map((s, i) => (
-          <article class="card x-tile" class:list={[{ coming: s.status === 'coming' }]} data-deck-card style={`--i:${i}`}>
+        cards.map((s, i) => (
+          <article class="card x-tile" class:list={[{ coming: s.status === 'coming' }]} data-deck-card data-website-sku={s.id} style={`--i:${i}`}>
             <div class="media">
               {PRODUCT_IMAGES[s.id] ? (
                 <picture>
