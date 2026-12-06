@@ -1405,6 +1405,13 @@ function initLineReveal() {
         原来的 600 就已经晚于副题拍了(慢字体下标题会反过来排在副题后面)。 */
   const cap = new Promise<void>((r) => setTimeout(r, Math.max(0, BEAT_T0 + 400 - performance.now())));
   for (const el of els) {
+    el.addEventListener('x:line-reveal-update', () => {
+      const state = st.get(el);
+      if (!state) return;
+      state.original = el.textContent ?? '';
+      if (state.played) finish(el, state);
+      else rebuild(el);
+    });
     const cs = getComputedStyle(el);
     const key = `${cs.fontWeight} 16px ${cs.fontFamily}`;
     const load = document.fonts ? document.fonts.load(key, el.textContent ?? '').catch(() => undefined) : Promise.resolve(undefined);

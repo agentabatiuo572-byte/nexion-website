@@ -52,10 +52,11 @@ const TESTIMONIALS: Testimonial[] = [];
 </section>
 
 <script is:inline>
-  /* StatsBar 在同页更早位置按访问日重算后把原始值放到 window；这里在 fx 拆行前同步整句。 */
+  /* 首屏沿用统计快照，I8 返回后用同一响应中的在线设备和覆盖国家数更新整句。 */
   (function () {
     var el = document.querySelector('#social [data-scale-template]');
     var live = window.__xLiveStats;
+    var usingI8 = false;
     if (!el) return;
     var tag = ({ vi: 'vi-VN', zh: 'zh-CN', en: 'en-US' })[el.dataset.locale] || el.dataset.locale || 'en-US';
     var fmt = function (n) {
@@ -66,14 +67,28 @@ const TESTIMONIALS: Testimonial[] = [];
           : n.toLocaleString(tag);
     };
     var render = function (stats) {
-      if (typeof stats.activeDevices !== 'number' || typeof stats.countries !== 'number') return;
-      el.textContent = el.dataset.scaleTemplate
+      if (typeof stats.activeDevices !== 'number' || !Number.isFinite(stats.activeDevices)) return false;
+      var countries = typeof stats.countries === 'number' && Number.isFinite(stats.countries)
+        ? fmt(stats.countries)
+        : typeof stats.countries === 'string' ? stats.countries.trim() : '';
+      if (!countries) return false;
+      var next = el.dataset.scaleTemplate
         .replace('{devices}', fmt(stats.activeDevices))
-        .replace('{countries}', fmt(stats.countries));
+        .replace('{countries}', function () { return countries; });
+      if (el.textContent !== next) {
+        el.textContent = next;
+        el.dispatchEvent(new Event('x:line-reveal-update'));
+      }
+      return true;
     };
     if (live) render(live);
     document.addEventListener('x:stats-update', function (event) {
-      render(event.detail || {});
+      var stats = event.detail || {};
+      if (stats.source === 'i8') {
+        if (render(stats)) usingI8 = true;
+      } else if (!usingI8) {
+        render(stats);
+      }
     });
   })();
 </script>

@@ -199,6 +199,7 @@ function applyStats(stats: NonNullable<WebsitePublicPayload['data']>['stats']) {
       asOfEl.textContent = `${prefix}${stats.asOf}`;
     }
   }
+  document.dispatchEvent(new CustomEvent('x:stats-update', { detail: { ...stats, source: 'i8' } }));
 }
 
 function pickFallbackTemplate(
