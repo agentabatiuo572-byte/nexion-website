@@ -6,6 +6,8 @@
 
 AWS 执行模式为 `ENVIRONMENT=production`、`PUBLISH_EXECUTION_MODE=aws` / `PUBLISH_MODE=aws`。常驻 runner 使用 `/var/lib/uvel/publisher` 的稳定身份、租约恢复记录和证据；源码与依赖来自只读的固定提交镜像。部署时先完成一次程序资格检查，日常发布检查修改及受影响部分。新快照验证并 fsync 后，通过 POSIX symlink rename 原子切换 `/var/www/uvel/current`；服务端回读私有印记后才确认成功。
 
+官网构建通过 `PUBLIC_WEBSITE_API_BASE` 选择 I8 公开配置接口和相对媒体地址。AWS 镜像默认使用 `https://api.uvel.ai`，隔离 TEST 镜像可传入 `--build-arg PUBLIC_WEBSITE_API_BASE=https://api-test.uvel.ai`。`PUBLIC_WEBSITE_CONFIG_URL` 只覆盖配置请求，可选用同名镜像构建参数。资格检查和发布器从同一镜像 ID 读取这两个值，镜像值优先于 `/etc/uvel/publisher.env` 中的同名项。GitHub 正式发布任务使用生产地址，本地未指定时继续使用 TEST 地址。正式发布前验证真实官网来源可以读取生产配置和媒体。
+
 官网下载地址随官网后台的配置版本发布。发布后可在首页核对三个入口的目标与开关，旧下载接口使用同一份线上配置。[下载入口说明](a3-downloads.md)
 
 API、runner 为两个非 root 容器。API 只能写数据库，runner 只能写发布目录与自身状态，均不挂载 Docker socket、IAM 凭据或对方的数据目录。容器限制 CPU、内存、PID 并轮转日志。systemd 自动拉起服务；备份 timer 每日生成一致性 SQLite 备份，从备份副本读取线上版本及本次发布身份，再匹配摘要完整的保留 release。未找到恢复目标则标为 unverified；备份时有活动发布则标为 requires-reconciliation，不把 separately observed current 当恢复指针。备份包含认证数据，目录仅管理员和服务账户可读，不入 Git。服务器磁盘损坏的异地恢复另需配置远端备份目标。
@@ -37,7 +39,7 @@ AWS 程序资格由 `deploy/aws/qualify-release.mjs` 在与发布器相同的非
 
 通过检查的完整构建产物按源码、环境和物化配置摘要缓存，最多八份；容量达到数量上限时不再新增缓存，继续正常构建。相同内容发布及兼容的历史回滚可复用已验证产物，但每次重新检查配置、完整产物摘要和后台摘要，生成本次新版本/nonce/配置印记，经租约与归属确认后原子切换、服务端读回；绝不把 current 直接指回带旧印记的历史目录。缓存损坏或缺失则重新构建。记录明确区分本次执行、复用和未执行。
 
-部署资格步骤：构建固定标签镜像；为该标签创建独立的 `/opt/uvel/qualifications-staging/<tag>` 并授权 UID 10001 写入，创建空的只读资格目标目录；以指向该镜像的启动脚本运行 `qualify`（不启动领单、不传机器密钥）。仅 `qualification.json` 完整生成且进程退出 0 后，由 root 将其目录安装到 `/opt/uvel/qualifications/<tag>`，目录 0555、文件 0444。随后按既有停机备份及服务升级流程激活该镜像。资格耗时与日常发布耗时分开报告。
+部署资格步骤：构建固定标签镜像，在与服务升级相同的变更窗口备份 `/opt/uvel/start-service.sh`，并安装候选提交的 `deploy/aws/start-service.sh`。为该标签创建独立的 `/opt/uvel/qualifications-staging/<tag>` 并授权 UID 10001 写入，创建空的只读资格目标目录，再用已安装的脚本对该镜像运行 `qualify`（不启动领单、不传机器密钥）。仅 `qualification.json` 完整生成且进程退出 0 后，由 root 将其目录安装到 `/opt/uvel/qualifications/<tag>`，目录 0555、文件 0444。随后按既有停机备份及服务升级流程激活该镜像。若回退，同时恢复原启动脚本。资格耗时与日常发布耗时分开报告。
 
 发布检查遇到首个阻断项立即结束，未执行的检查不会记为通过；构建与私有测试资产就绪后，先运行后台配置、文案及其自检、埋点和 Worker 测试，再运行发布器故障回归，最后执行浏览器版面检查，避免快速检查的错误拖到最后才暴露。手动 `npm run verify` 仍汇总全部检查。每个命令最长执行 30 分钟，心跳和输出不能延长时限；超时先终止所属进程树并确认输出通道关闭，再收口失败。无法确认退出时保留现场并暂停接单。后台显示当前检查，断网时标明结果待核实。本机 API 退出后由启动器按 3～30 秒间隔自动重启，端口被占用时不会启动替身。
 

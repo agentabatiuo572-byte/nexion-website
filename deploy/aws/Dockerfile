@@ -1,4 +1,7 @@
 FROM node:24.19.0-bookworm-slim
+ARG PUBLIC_WEBSITE_API_BASE=https://api.uvel.ai
+ARG PUBLIC_WEBSITE_CONFIG_URL
+ENV PUBLIC_WEBSITE_API_BASE=${PUBLIC_WEBSITE_API_BASE} PUBLIC_WEBSITE_CONFIG_URL=${PUBLIC_WEBSITE_CONFIG_URL}
 ENV DEBIAN_FRONTEND=noninteractive PLAYWRIGHT_BROWSERS_PATH=/ms-playwright WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 make g++ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

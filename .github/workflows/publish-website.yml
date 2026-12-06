@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 45
     env:
       PUBLISH_MODE: production
+      PUBLIC_WEBSITE_API_BASE: https://api.uvel.ai
       PUBLISH_VERSION_ID: ${{ inputs.versionId }}
       PUBLISH_API_URL: ${{ vars.PUBLISH_API_URL }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
