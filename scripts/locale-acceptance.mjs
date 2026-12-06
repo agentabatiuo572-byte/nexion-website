@@ -123,10 +123,20 @@ try {
               assert.equal(text(await item.locator('p').textContent()), text(localized(faq[i].a)), `${url}: FAQ answer ${faq[i].id}`);
               await item.locator('summary').click();
             }
-            const skus = config.skus.filter(item => item.visible).sort((a, b) => a.sort - b.sort);
-            assert.equal(await page.locator('#devices [data-deck-card]').count(), skus.length, `${url}: actual SKU count`);
+            const phone = config.skus.find(item => item.id === 'phone');
+            const skus = config.skus.filter(item => item.visible && item.id !== 'phone').sort((a, b) => a.sort - b.sort);
+            const cards = page.locator('#devices [data-deck-card]');
+            assert.deepEqual(
+              await cards.evaluateAll(items => items.map(item => item.dataset.websiteSku)),
+              ['phone', ...skus.map(item => item.id)],
+              `${url}: Phone first and visible product order`,
+            );
+            assert.equal(text(await cards.first().locator('.mult b').textContent()), '1×', `${url}: Phone baseline`);
+            if (phone) {
+              assert.equal(text(await cards.first().locator('p.col').nth(1).textContent()), text(localized(phone.tagline)), `${url}: Phone tagline`);
+            }
             for (let i = 0; i < skus.length; i++) {
-              const columns = page.locator('#devices [data-deck-card]').nth(i).locator('p.col');
+              const columns = cards.nth(i + 1).locator('p.col');
               assert.equal(await columns.count(), 2, `${url}: SKU content columns ${skus[i].id}`);
               assert.equal(text(await columns.nth(1).textContent()), text(localized(skus[i].tagline)), `${url}: SKU ${skus[i].id}`);
             }
