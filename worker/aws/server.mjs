@@ -75,6 +75,7 @@ export function startScheduler(worker, env, ctx, now = () => new Date()) {
       const day = date.toISOString().slice(0,10);
       const jobs = ['* * * * *'];
       if ((date.getUTCHours() > 0 || date.getUTCMinutes() >= 10) && lastDaily !== day) jobs.push('10 0 * * *');
+      if (date.getUTCMinutes() % 10 === 0) jobs.push('*/10 * * * *');
       await Promise.all(jobs.map(async cron => {
         const work = [];
         await worker.scheduled({ cron, scheduledTime:date.getTime() }, env, { ...ctx, waitUntil(p) { work.push(Promise.resolve(p)); } });

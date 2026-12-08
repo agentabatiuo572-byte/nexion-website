@@ -22,6 +22,8 @@ import {
 
 const SESSION_GAP_MS = 30 * 60_000;
 const RETENTION_DAYS = 90;
+export const DOWNLOAD_CLICK_BUCKET_MS = 30 * 60_000;
+const DOWNLOAD_CLICK_SETTLE_MS = 10 * 60_000;
 export const ROLLUP_VERSION = 2;
 
 const DAILY_TABLES = [
@@ -215,8 +217,7 @@ const EVENT_VALID_PREDICATE = `(${EVENT_PAYLOAD_PREDICATE}) AND (${EVENT_ENVELOP
 /** Shared with the live dashboard so raw previews cannot accept shapes that the daily rollup rejects. */
 export const VALID_HUMAN_BEACON_EVENT_SQL = `
   source.type IN (${BEACON_EVENT_TYPES.map(sqlText).join(', ')})
-  AND (${EVENT_VALID_PREDICATE})
-  AND (${BOT_FLAG_SQL}) = 0
+  AND CASE WHEN (${EVENT_VALID_PREDICATE}) THEN (${BOT_FLAG_SQL}) = 0 ELSE 0 END
 `;
 export const VALID_HUMAN_BLOCKED_EVENT_SQL = `
   source.type = 'blocked'
@@ -431,6 +432,51 @@ SELECT ?1, cta_id, locale, COUNT(*), COUNT(DISTINCT uid)
 FROM cta_events
 GROUP BY cta_id, locale
 `;
+
+/** Add each newly covered receipt interval and advance both watermarks in one transaction. */
+export async function rollupDownloadClicks(db: D1Database, scheduledTime: number): Promise<void> {
+  const cutoff = scheduledTime - DOWNLOAD_CLICK_SETTLE_MS;
+  await db.batch([
+    db.prepare(`
+      WITH candidates AS (
+        SELECT source.*
+        FROM download_click_rollup_state AS state
+        CROSS JOIN raw_events AS source
+        WHERE state.id = 1 AND source.type = 'cta'
+          AND source.ts >= MAX(state.started_at, state.covered_until)
+          AND source.ts < ?1
+        UNION ALL
+        SELECT source.*
+        FROM download_click_rollup_state AS state
+        CROSS JOIN raw_events AS source
+        WHERE state.id = 1 AND source.type = 'cta'
+          AND source.id > state.last_raw_event_id
+          AND source.ts >= state.started_at AND source.ts < state.covered_until
+      ), downloads AS (
+        SELECT source.ts / ${DOWNLOAD_CLICK_BUCKET_MS} * ${DOWNLOAD_CLICK_BUCKET_MS} AS bucket_start,
+          CASE WHEN (${VALID_HUMAN_BEACON_EVENT_SQL})
+            THEN json_extract(source.payload, '$.cta')
+          END AS cta_id
+        FROM candidates AS source
+      )
+      INSERT INTO download_click_buckets (bucket_start, ios, android, web_app)
+      SELECT bucket_start, SUM(cta_id = 'ios'), SUM(cta_id = 'android'), SUM(cta_id = 'h5')
+      FROM downloads
+      WHERE cta_id IN (${CONVERSION_CTA_IDS_SQL})
+      GROUP BY bucket_start
+      ON CONFLICT (bucket_start) DO UPDATE SET
+        ios = ios + excluded.ios,
+        android = android + excluded.android,
+        web_app = web_app + excluded.web_app
+    `).bind(cutoff),
+    db.prepare(`
+      UPDATE download_click_rollup_state
+      SET covered_until = CASE WHEN ?1 >= started_at THEN MAX(covered_until, ?1) ELSE covered_until END,
+          last_raw_event_id = MAX(last_raw_event_id, COALESCE((SELECT MAX(id) FROM raw_events), 0))
+      WHERE id = 1
+    `).bind(cutoff),
+  ]);
+}
 
 const SECTION_SQL = DAY_EVENTS_CTE + `
 INSERT INTO daily_section (date, section_id, uniq)

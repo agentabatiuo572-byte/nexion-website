@@ -8,13 +8,14 @@ import { getAiConnectionState } from './ai-connection';
 import { translationsRoutes, drainTranslations } from './translations';
 import { configRoutes } from './config';
 import { dashRoutes } from './dash';
+import { downloadClickRoutes } from './download-clicks';
 import { bypassExchange, geoMiddleware, geoRoutes } from './geo';
 import { gateMiddleware, gateRoutes } from './gate-middleware';
 import { ingestRoutes } from './ingest';
 import { publishRoutes, maintainPublishing } from './publish';
 import { requirePublishIdentity } from './publish-executor';
 import { createLimiter } from './ratelimit';
-import { dailyJob, isUtcDay, runDailyRollup } from './rollup';
+import { dailyJob, isUtcDay, rollupDownloadClicks, runDailyRollup } from './rollup';
 import { isBotUserAgent } from './bot';
 import { METRIC_TEXT_BYTES } from '../../schema/src/event-contract';
 import { truncateUtf8 } from '../../schema/src/utf8';
@@ -72,6 +73,7 @@ app.route('/api/geo', geoRoutes);
 // 驾驶舱(CON03):只读聚合,受保护
 app.use('/api/dash', requireAuth);
 app.route('/api/dash', dashRoutes);
+app.route('/api/internal/download-clicks', downloadClickRoutes);
 
 // 发布流水线(CON13):🔴 上新的唯一路径,内部必经「前置校验→物化→站上全部机器门→构建→原子切换」
 app.use('/api/publish', requirePublishIdentity);
@@ -188,7 +190,7 @@ app.all('*', async (c) => {
    🔴 单一真源:`gate-config-consistency.mjs` 双向比对本表的键与 wrangler.jsonc 的 triggers.crons——
    声明了没人处理、或代码处理了没声明,都会红(复测 O11:此前用三元兜底,「6h 那条」在代码里
    根本没出现过,门只能靠硬编码断言咬住,换个合法频率就会为错误的理由变红)。 */
-const CRON_JOBS: Record<string, (env: Env) => Promise<void>> = {
+const CRON_JOBS: Record<string, (env: Env, scheduledTime: number) => Promise<void>> = {
   '* * * * *': async (env) => {
     const results = await Promise.allSettled([maintainPublishing(env), drainTranslations(env)]);
     for (const [index, result] of results.entries()) {
@@ -198,13 +200,14 @@ const CRON_JOBS: Record<string, (env: Env) => Promise<void>> = {
   },
   // 每日 00:10 UTC:汇总昨日 + 原始事件 90 天滚动清理(PRD §5.3)
   '10 0 * * *': (env) => dailyJob(env),
+  '*/10 * * * *': (env, scheduledTime) => rollupDownloadClicks(env.DB, scheduledTime),
 };
 
 const worker = {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     const job = CRON_JOBS[event.cron];
-    if (job) ctx.waitUntil(job(env));
+    if (job) ctx.waitUntil(job(env, event.scheduledTime));
   },
 } satisfies ExportedHandler<Env>;
 

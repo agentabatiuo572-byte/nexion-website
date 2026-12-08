@@ -116,7 +116,7 @@ test('the real repository configuration retains all registered crons and binding
   const destination = mkdtempSync(path.join(tmpdir(), 'nexgrid-real-production-'));
   try {
     const { config } = writeProductionConfig({ outputFile: path.join(destination, 'production.json'), env, projectRoot: root });
-    assert.deepEqual([...config.triggers.crons].sort(), ['* * * * *', '10 0 * * *']);
+    assert.deepEqual([...config.triggers.crons].sort(), ['* * * * *', '*/10 * * * *', '10 0 * * *']);
     assert.equal(config.d1_databases.filter((row) => row.binding === 'DB').length, 1);
     assert.equal(config.kv_namespaces.filter((row) => row.binding === 'KV').length, 1);
   } finally { rmSync(destination, { recursive: true, force: true }); }
