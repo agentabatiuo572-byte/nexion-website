@@ -19,6 +19,7 @@ export type Env = Omit<Cloudflare.Env, 'ENVIRONMENT' | 'SETUP_TOKEN' | 'BEACON_S
   /** PBKDF2 迭代覆盖(默认 600k;Workers 免费档 CPU 上限的部署期调节阀 + 测试提速) */
   KDF_ITER?: string;
   PUBLISH_RUNNER_TOKEN?: string;
+  DOWNLOAD_CLICKS_READ_TOKEN?: string;
   PUBLISH_EXECUTION_MODE?: string;
   PUBLISH_GITHUB_REPOSITORY?: string;
   PUBLISH_GITHUB_WORKFLOW?: string;

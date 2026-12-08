@@ -21,3 +21,13 @@
 发布器用本次官网配置快照中的 `downloads` 构建页面。旧版官网仍可能请求 `/api/app-download/ios` 和 `/api/app-download/android`，兼容接口按当前已发布的官网配置返回禁止缓存的 302。入口不可用时返回 503。
 
 验收时分别核对手机按钮目标、从桌面二维码解码出的地址以及复制出的链接。安卓可另外比对下载文件和发布 APK 的 SHA-256。旧二维码与平台关闭状态也属于验收范围。[官网发布流程](automatic-publishing.md)
+
+## 官网点击统计（B266）
+
+后台按官网驾驶舱的事件口径统计有效真人下载点击。iOS、Android 和 Web App 分别对应 `ios`、`android` 和 `h5`，同一访客的多次点击分别计数。首页和导航里原有的下载点击埋点继续采集，独立下载页、扫码直开和复制链接不产生下载点击事件。
+
+从计数表迁移执行时收到的事件开始累计。按 UTC 每 30 分钟分桶，任务每 10 分钟运行一次，并为采集写入预留 10 分钟。汇总长期保留，原始事件仍滚动保留 90 天。
+
+业务后端使用 `GET /api/internal/download-clicks?from=<ISO UTC>&to=<ISO UTC>` 读取半开区间 `[from,to)`。两个端点须对齐 UTC 整点或半点，单次最多 400 天。成功返回 `{ startedAt, coveredUntil, buckets: [{ start, ios, android, webApp }] }`。开始时间按首桶表示。结果按时间正序，包含已覆盖的零点击桶及覆盖时刻所在桶中已统计的部分。
+
+以 `Authorization: Bearer <token>` 发送独立的只读令牌 `DOWNLOAD_CLICKS_READ_TOKEN`。令牌经 AWS API 服务的运行时环境或 Cloudflare Worker Secret 注入，仅供业务后端使用。接口返回汇总和时间，禁止缓存，缺少令牌或令牌错误时返回 401。
