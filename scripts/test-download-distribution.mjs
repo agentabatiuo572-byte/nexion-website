@@ -1,5 +1,5 @@
 // Node 24+: node scripts/test-download-distribution.mjs
-// Serves the published build and an isolated build with explicitly enabled CMS destinations.
+// Serves the published build and an isolated build with explicitly enabled destinations.
 // Download targets are simulated HTTPS fixtures, not production pages or real APKs.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -78,6 +78,7 @@ async function session(profile = 'desktop', options = {}) {
   const context = await browser.newContext({ viewport: settings.viewport, userAgent: settings.userAgent + (settings.embedded ? ' MicroMessenger/8.0.50' : ''),
     isMobile: settings.isMobile || false, hasTouch: settings.hasTouch || false, reducedMotion: settings.reducedMotion || 'reduce', acceptDownloads: true });
   const state = { context, page: await context.newPage(), targets: [], downloads: [], metrics: [], errors: [], unexpected: [], injected: 0 };
+  const a3Ready = options.holdA3 ? new Promise(resolve => { state.releaseA3 = resolve; }) : null;
   await context.addInitScript(({ platform, touch, dnt }) => {
     Object.defineProperty(navigator, 'platform', { get: () => platform });
     Object.defineProperty(navigator, 'maxTouchPoints', { get: () => touch });
@@ -87,6 +88,7 @@ async function session(profile = 'desktop', options = {}) {
     HTMLCanvasElement.prototype.getContext = function (...args) { return this.id === 'x-bg' ? null : original.apply(this, args); };
   }, { platform: settings.platform, touch: settings.touch, dnt: !!settings.dnt });
   const urls = options.urls;
+  const downloads = urls || (options.published ? expectedPublished : fixture);
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url());
     if (Object.values(fixture).some(target => new URL(target).origin === url.origin)) {
@@ -100,6 +102,10 @@ async function session(profile = 'desktop', options = {}) {
       if (url.pathname === '/favicon.ico') { await route.fulfill({ status: 204 }); return; }
     }
     if (![base, publishedBase].includes(url.origin)) { state.unexpected.push(url.href); await route.abort('blockedbyclient'); return; }
+    if (url.pathname === '/api/app-download/config.json') {
+      if (a3Ready) await a3Ready;
+      await route.fulfill({ json: { ios: downloads.ios, android: downloads.android } }); return;
+    }
     if (url.pathname === '/api/e') { state.metrics.push(...request.postDataJSON().events); await route.fulfill({ status: 204 }); return; }
     // Exercise malformed payload handling separately from the real enabled and published builds.
     if (request.isNavigationRequest() && urls) {
@@ -131,6 +137,7 @@ async function goto(page, path) {
   const response = await page.goto(url.href, { waitUntil: isLanding ? 'commit' : 'domcontentloaded' });
   assert(response?.ok(), `Could not open ${path}`);
   if (isLanding) await page.waitForFunction(() => document.querySelector('[data-distribution-card]')?.dataset.state || document.querySelector('[data-fixture]'));
+  else await page.locator('[data-downloads-ready]').waitFor({ state: 'attached' });
 }
 async function stateIs(page, expected) {
   await page.waitForFunction(expected => document.querySelector('[data-distribution-card]')?.dataset.state === expected, expected);
@@ -842,6 +849,14 @@ try {
     await assertTarget(s, 'android', () => goto(s.page, `${first.route}?${query}`));
     assert.deepEqual(s.targets, [fixture.android]);
     return { onlyConfiguredTargetOpened: true };
+  });
+  await run('manual platform selection supersedes a waiting bookmark redirect', 'ios', { holdA3: true }, async s => {
+    await s.page.goto(new URL(`${first.route}?platform=ios`, base).href, { waitUntil: 'domcontentloaded' });
+    const android = s.page.locator('.distribution-options [data-distribution-option="android"]');
+    await android.click();
+    await assertTarget(s, 'android', () => s.releaseA3());
+    assert.deepEqual(s.targets, [fixture.android]);
+    return { onlyManuallySelectedTargetOpened: true };
   });
   for (const unsafe of ['javascript:alert(1)', 'https://user:password@evil.example.test/app', '//evil.example.test/app', '/downloads/local.apk', 'http://downloads.example.test/app']) {
     await run(`unsafe configured destination rejected ${unsafe}`, 'android', { urls: { ios: unsafe, android: unsafe, h5: unsafe } }, async s => {

@@ -17,7 +17,7 @@ const textKeys = [
 const messages = Object.fromEntries(textKeys.map(key => [key, t(`distribution.${key}`)]));
 ---
 <section class="distribution-card" data-distribution-card data-locale={locale}
-  data-urls={JSON.stringify(DOWNLOAD_URLS)} data-messages={JSON.stringify(messages)}>
+  data-urls={JSON.stringify({ ios: '', android: '', h5: DOWNLOAD_URLS.h5 })} data-messages={JSON.stringify(messages)}>
   {modal && <button type="button" class="distribution-close" data-distribution-close aria-label={t('distribution.close')}>×</button>}
   <div class="distribution-content">
     <div class="distribution-icon-stage"><img class="distribution-icon" src="/downloads/uvel-app-icon.png" width="124" height="124" alt="UVEL" /></div>

@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { createDownloadMotion } from './download-motion';
-import { decideDownload, detectDevice, distributionPath, isEmbeddedBrowser, parseDownloadRequest,
+import { decideDownload, detectDevice, distributionPath, isEmbeddedBrowser, parseDownloadRequest, safeDownloadUrl,
   type DownloadPlatform, type DownloadRequest, type DownloadUrls } from '../lib/distribution';
 
 const device = detectDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints);
@@ -14,25 +14,26 @@ if (card) {
   const urls: DownloadUrls = JSON.parse(root.dataset.urls || '{}');
   const messages: Record<string, string> = JSON.parse(root.dataset.messages || '{}');
   const locale = root.dataset.locale || 'en';
+  function setEntryHref(entry: HTMLAnchorElement, target: string) {
+    if (target) {
+      entry.href = target;
+      entry.removeAttribute('role');
+      entry.removeAttribute('tabindex');
+    } else {
+      entry.removeAttribute('href');
+      entry.setAttribute('role', 'button');
+      entry.tabIndex = 0;
+    }
+  }
   function configureEntry(entry: HTMLAnchorElement) {
     const requested = parseDownloadRequest(entry.dataset.downloadEntry);
     const { platform, url } = decideDownload(requested, device, urls, embedded);
     const target = requested === 'auto' && device !== 'ios' && device !== 'android' ? '' : url;
-    if (requested === 'auto') {
-      if (target) {
-        entry.href = target;
-        entry.removeAttribute('role');
-        entry.removeAttribute('tabindex');
-      } else {
-        entry.removeAttribute('href');
-        entry.setAttribute('role', 'button');
-        entry.tabIndex = 0;
-      }
-    }
+    if (requested !== 'h5') setEntryHref(entry, target);
     if (target) entry.dataset.m = `cta:${platform}`;
     else entry.removeAttribute('data-m');
   }
-  document.querySelectorAll<HTMLAnchorElement>('[data-download-entry]').forEach(configureEntry);
+  const entries = document.querySelectorAll<HTMLAnchorElement>('[data-download-entry]');
   const navDownload = document.querySelector<HTMLAnchorElement>('[data-nav-download="auto"]');
   if (navDownload) {
     const anchorHref = navDownload.getAttribute('href')!;
@@ -51,6 +52,40 @@ if (card) {
     };
     syncNav();
     mobile.addEventListener('change', syncNav);
+  }
+  let nativeReady = false;
+  let pendingActivation: (() => void) | undefined;
+  let activationVersion = 0;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+  const nativeLinks = fetch('/api/app-download/config.json', { cache: 'no-store', signal: controller.signal })
+    .then(async response => {
+      if (!response.ok) return;
+      const links = await response.json();
+      urls.ios = safeDownloadUrl(typeof links?.ios === 'string' ? links.ios : undefined);
+      urls.android = safeDownloadUrl(typeof links?.android === 'string' ? links.android : undefined);
+    })
+    .catch(() => {})
+    .then(() => {
+      clearTimeout(timeout);
+      entries.forEach(configureEntry);
+      root.querySelectorAll<HTMLAnchorElement>('.distribution-options [data-distribution-option]').forEach(entry => {
+        const platform = entry.dataset.distributionOption;
+        if (platform === 'ios' || platform === 'android') setEntryHref(entry, urls[platform]);
+      });
+      if (navDownload?.dataset.downloadEntry) configureEntry(navDownload);
+      root.dataset.urls = JSON.stringify(urls);
+      nativeReady = true;
+      root.dataset.downloadsReady = '';
+      const activate = pendingActivation;
+      pendingActivation = undefined;
+      activate?.();
+    });
+  function withDownloadLinks(request: DownloadRequest, action: () => void) {
+    activationVersion++;
+    pendingActivation = undefined;
+    if (request === 'h5' || nativeReady) action();
+    else pendingActivation = action;
   }
   const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const title = get('[data-distribution-title]');
@@ -335,7 +370,7 @@ if (card) {
     event.preventDefault();
     const requested = parseDownloadRequest(option.dataset.distributionOption);
     if (isPage) history.replaceState(null, '', distributionPath(locale, requested));
-    render(requested, 'button', true);
+    withDownloadLinks(requested, () => render(requested, 'button', true));
   });
   copyButton.addEventListener('click', async () => {
     const version = qrVersion;
@@ -366,8 +401,11 @@ if (card) {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
     keyboardEngaged = event.detail === 0;
-    render(parseDownloadRequest(target.dataset.downloadEntry), 'button', true, target);
-    if (isPopover() && keyboardEngaged) copyButton.focus({ preventScroll: true });
+    const request = parseDownloadRequest(target.dataset.downloadEntry);
+    withDownloadLinks(request, () => {
+      render(request, 'button', true, target);
+      if (isPopover() && keyboardEngaged) copyButton.focus({ preventScroll: true });
+    });
   });
   if (dialog) {
     document.querySelectorAll<HTMLAnchorElement>('[data-download-entry="ios"], [data-download-entry="android"], [data-web-app-qr]').forEach(entry => {
@@ -375,13 +413,22 @@ if (card) {
       entry.setAttribute('aria-controls', dialog.id);
       if (!hoverOnly) entry.setAttribute('aria-haspopup', 'dialog');
       entry.setAttribute('aria-expanded', 'false');
-      const disclose = (interaction: Interaction) => {
-        if (!canPopover() || suppressFocusOpen || !entry.hasAttribute('href')) return;
-        keyboardEngaged = interaction === 'focus';
-        if (anchor === entry && isPopover()) {
-          cancelClose(); entry.setAttribute('aria-expanded', 'true'); schedulePosition(); return;
+      const disclose = (interaction: Interaction, focusCopy = false) => {
+        if (!canPopover() || suppressFocusOpen) return;
+        const request = parseDownloadRequest(entry.dataset.downloadEntry);
+        const preview = () => {
+          if (!entry.hasAttribute('href') || !entry.matches(interaction === 'focus' ? ':focus-visible' : ':hover')) return;
+          keyboardEngaged = interaction === 'focus';
+          if (anchor === entry && isPopover()) {
+            cancelClose(); entry.setAttribute('aria-expanded', 'true'); schedulePosition();
+          } else render(request, 'button', false, entry, interaction);
+          if (focusCopy && isPopover()) copyButton.focus({ preventScroll: true });
+        };
+        if (request === 'h5' || nativeReady) preview();
+        else if (!pendingActivation) {
+          const version = activationVersion;
+          void nativeLinks.then(() => { if (version === activationVersion) preview(); });
         }
-        render(parseDownloadRequest(entry.dataset.downloadEntry), 'button', false, entry, interaction);
       };
       entry.addEventListener('mouseenter', () => disclose('hover'));
       entry.addEventListener('mouseleave', () => { keyboardEngaged = false; scheduleClose(); });
@@ -390,8 +437,7 @@ if (card) {
       entry.addEventListener('blur', scheduleClose);
       entry.addEventListener('keydown', event => {
         if (event.key === 'ArrowDown' && canPopover()) {
-          event.preventDefault(); disclose('focus');
-          copyButton.focus({ preventScroll: true });
+          event.preventDefault(); disclose('focus', true);
         }
       });
     });
@@ -410,8 +456,11 @@ if (card) {
     document.addEventListener('pointerdown', () => { keyboardEngaged = false; }, true);
     document.addEventListener('keydown', event => {
       if (event.key === 'Tab') keyboardEngaged = true;
-      if (event.key === 'Escape' && dialog.open) {
-        event.preventDefault(); event.stopPropagation(); closeDialog(true);
+      if (event.key === 'Escape' && (dialog.open || pendingActivation)) {
+        event.preventDefault(); event.stopPropagation();
+        pendingActivation = undefined;
+        activationVersion++;
+        closeDialog(true);
       }
     }, true);
     window.addEventListener('resize', schedulePosition, { passive: true });
@@ -424,6 +473,7 @@ if (card) {
     const request = parseDownloadRequest(params.get('platform'));
     // Back/forward navigation must not trap users in a redirect or repeat an APK download.
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    render(request, params.get('source') === 'button' && device !== 'desktop' ? 'button' : 'scan', navigation?.type !== 'back_forward');
+    withDownloadLinks(request, () =>
+      render(request, params.get('source') === 'button' && device !== 'desktop' ? 'button' : 'scan', navigation?.type !== 'back_forward'));
   }
 }

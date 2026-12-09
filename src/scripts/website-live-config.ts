@@ -6,7 +6,6 @@
  * 1. 顶部导航栏时钟（时区/标签/12h-24h/显隐，默认支持越南时间）
  * 2. 5 项展示数字（支持国家数如 "10+" 文本）与统计日期
  * 3. E1 已上架产品卡片（价格、算力倍率、官网 9 语独立图片与简短文案）
- * 4. A3 下载链接（iOS / Android / H5）
  * 5. 方案 A 品牌发展历程（#history，多语言）
  * 6. 顶部公告条（多语言）
  * 7. 首页常见问题 FAQ（多语言增删与重编号）
@@ -34,7 +33,6 @@ interface WebsitePublicPayload {
       uptime?: number;
       asOf?: string;
     };
-    downloads?: Record<string, { url?: string; enabled?: boolean }>;
     skus?: Array<{
       skuId?: string;
       name?: string;

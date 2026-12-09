@@ -3,8 +3,8 @@ import { SITE_CONFIG } from './site-config';
 
 const { downloads } = SITE_CONFIG;
 export const DOWNLOAD_URLS = {
-  ios: resolveDownloadUrl(downloads.ios),
-  android: resolveDownloadUrl(downloads.android),
+  ios: '/api/app-download/ios',
+  android: '/api/app-download/android',
   h5: resolveDownloadUrl(downloads.h5),
 } as const;
 

@@ -8,7 +8,7 @@ AWS 执行模式为 `ENVIRONMENT=production`、`PUBLISH_EXECUTION_MODE=aws` / `P
 
 官网构建通过 `PUBLIC_WEBSITE_API_BASE` 选择 I8 公开配置接口和相对媒体地址。AWS 镜像默认使用 `https://api.uvel.ai`，隔离 TEST 镜像可传入 `--build-arg PUBLIC_WEBSITE_API_BASE=https://api-test.uvel.ai`。`PUBLIC_WEBSITE_CONFIG_URL` 只覆盖配置请求，可选用同名镜像构建参数。资格检查和发布器从同一镜像 ID 读取这两个值，镜像值优先于 `/etc/uvel/publisher.env` 中的同名项。GitHub 正式发布任务使用生产地址，本地未指定时继续使用 TEST 地址。正式发布前验证真实官网来源可以读取生产配置和媒体。
 
-官网下载地址随官网后台的配置版本发布。发布后可在首页核对三个入口的目标与开关，旧下载接口使用同一份线上配置。[下载入口说明](a3-downloads.md)
+官网的 iOS、Android 按钮和二维码实时读取 PC A3。AWS 官网服务使用镜像的 `PUBLIC_WEBSITE_API_BASE` 连接对应环境的后端。A3 保存后，访客打开或刷新页面即可获取新地址。官网的 Web App 链接随官网后台配置发布。[下载入口说明](a3-downloads.md)
 
 API、runner 为两个非 root 容器。API 只能写数据库，runner 只能写发布目录与自身状态，均不挂载 Docker socket、IAM 凭据或对方的数据目录。容器限制 CPU、内存、PID 并轮转日志。systemd 自动拉起服务；备份 timer 每日生成一致性 SQLite 备份，从备份副本读取线上版本及本次发布身份，再匹配摘要完整的保留 release。未找到恢复目标则标为 unverified；备份时有活动发布则标为 requires-reconciliation，不把 separately observed current 当恢复指针。备份包含认证数据，目录仅管理员和服务账户可读，不入 Git。服务器磁盘损坏的异地恢复另需配置远端备份目标。
 

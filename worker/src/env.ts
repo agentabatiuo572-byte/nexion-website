@@ -5,6 +5,7 @@
  */
 export type Env = Omit<Cloudflare.Env, 'ENVIRONMENT' | 'SETUP_TOKEN' | 'BEACON_SALT' | 'BYPASS_SECRET' | 'AI_CREDENTIAL_ENCRYPTION_KEY'> & {
   ENVIRONMENT: string;
+  PUBLIC_WEBSITE_API_BASE?: string;
   SETUP_TOKEN: string;
   /** 访客去重哈希盐(随日期轮换的一半;另一半=日期本身)。生产走 secret */
   BEACON_SALT: string;

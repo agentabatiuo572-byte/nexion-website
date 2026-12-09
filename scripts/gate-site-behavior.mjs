@@ -604,9 +604,13 @@ try {
   const sampleTargets = new Set(downloadVariants.flatMap(([, entries]) => Object.values(entries).map(entry => entry.url)));
   for (const [url, entries] of downloadVariants) {
     const expected = Object.fromEntries(Object.entries(entries).map(([platform, entry]) => [platform, entry.enabled ? entry.url : '']));
+    await page.route(`${url}/api/app-download/config.json`, route => route.fulfill({
+      json: { ios: expected.ios, android: expected.android },
+    }));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-downloads-ready]').waitFor({ state: 'attached' });
     const cardUrls = await page.locator('[data-distribution-card]').evaluate(card => JSON.parse(card.dataset.urls));
-    check('M11 下载地址仅来自已发布的有效平台配置',
+    check('M11 原生下载地址来自 A3，Web App 来自官网配置',
       downloadsMatchConfig(cardUrls, expected),
       JSON.stringify(cardUrls));
     for (const group of ['#download', '#final-cta']) {
