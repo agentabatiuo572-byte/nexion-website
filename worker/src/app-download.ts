@@ -8,10 +8,17 @@ export const appDownloadRoutes = new Hono<{ Bindings: Env }>();
 
 const emptyLinks = { ios: '', android: '' };
 
-async function readA3Links(env: Env) {
+async function readA3Links(env: Env, edgeCountry: string | undefined) {
   const apiBase = env.PUBLIC_WEBSITE_API_BASE || (env.ENVIRONMENT === 'production'
     ? 'https://api.uvel.ai' : 'https://api-test.uvel.ai');
-  const response = await fetch(new URL('/api/config/platform', apiBase), {
+  const upstream = new URL('/api/config/platform', apiBase);
+  // The AWS website gateway replaces CF-IPCountry with verified edge metadata.
+  // Carry it through the private hop to Java, as the public API gateway does.
+  const headers = upstream.hostname === '127.0.0.1' && edgeCountry
+    ? { 'X-Nexion-Edge-Country': edgeCountry, 'CF-IPCountry': edgeCountry }
+    : undefined;
+  const response = await fetch(upstream, {
+    headers,
     cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(3000),
   });
   if (!response.ok) throw new Error('A3 configuration unavailable');
@@ -42,7 +49,7 @@ appDownloadRoutes.all('/:platform', async (c) => {
   try {
     // Unbound local Worker instances also serve older, CMS-only snapshots.
     if (platform === 'config.json' || c.env.PUBLIC_WEBSITE_API_BASE || c.env.ENVIRONMENT === 'production') {
-      const links = await readA3Links(c.env);
+      const links = await readA3Links(c.env, c.req.header('CF-IPCountry'));
       if (platform === 'config.json') return c.json(links);
       return links[platform]
         ? c.redirect(links[platform], 302)
